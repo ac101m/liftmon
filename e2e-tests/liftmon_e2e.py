@@ -2837,6 +2837,10 @@ def weight_path():
     graph_days = min(App.W - 7, (date.today() - date(2020, 6, 15)).days + 1)
     app.check("graph title", f"Weight over last {graph_days} days (kg) - 7 day average")
     app.check("graph bar drawn", "█")
+    # The only in-window weigh-in is today's, so every other plotted day draws
+    # the red missing-day marker (`░`, the ASCII-176 light shade) at full plot
+    # height — the forgot-to-weigh indicator renders into the history area.
+    app.check("graph missing-day markers", "░")
     # Only today's 82.25 falls in the window — the 2020/06/15 backdate is far
     # outside it — so today's trailing-7-day average (82.25) is the one bar,
     # and the axis caption spans the window's first date to today.

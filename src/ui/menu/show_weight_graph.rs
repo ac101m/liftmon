@@ -6,16 +6,26 @@
 //! spans, whichever is smaller), Enter accepting the default and a different
 //! number typed in place, like the log-weight date field. Then it
 //! prints a framed section titled `Weight over last N days (kg) - 7 day
-//! average` where every
-//! column is one day and a column's bar is that day's **trailing 7-day moving
+//! average` where every column is one day, drawn one of two ways. A day with a
+//! recorded weigh-in draws a **bar** of that day's **trailing 7-day moving
 //! average**: the mean of its daily means over the day and the six days before
 //! it (a day weighed several times counts once, through its own mean). A day
-//! its whole window holds no weigh-in draws no bar. The drawing itself —
+//! with no weigh-in draws a full-height red shade block (`░`, the ASCII-176
+//! light shade), so a forgot-to-weigh day stays visibly marked instead of
+//! vanishing (on a window with nothing between them, such markers are what the
+//! row shows). For the averages, a missing day
+//! that sits *between* two recorded ones is filled with the linear
+//! interpolation of their daily means, so it still carries its expected value
+//! into the windows after it; a missing stretch at either end of the data
+//! (before the first weigh-in or after the last) has no second neighbour to
+//! interpolate against, and stays contributing nothing to any average — a run
+//! of un-logged recent days is flagged but never lets an imputed value move
+//! the trend. The drawing itself —
 //! eighth-precise bar rows, the labelled scale, the cornered axis line with
 //! its `┬` markers under the caption's two dates, and the width bucketing —
 //! lives in the shared renderer [`super::graph::graph_lines`], reusable for
 //! any other graph-able series; this screen only prepares the weight data
-//! (the per-day 7-day averages), the span question, and the title and
+//! (the per-day columns), the span question, and the title and
 //! caption. Escaping the span question prints nothing but returns to the
 //! weight menu, and an empty window gets a one-line note instead of an empty
 //! chart ([`super::weight_menu`]).
@@ -30,6 +40,7 @@ use crate::domain::WeightMeasurement;
 use crate::ui::utils::{ReadOutcome, Shell, UiError};
 
 use super::Menu;
+use super::graph::Column;
 use super::graph::graph_lines;
 use super::item_options::round2;
 use super::select_session::format_date;
@@ -120,17 +131,23 @@ fn ask_days(shell: &mut Shell, default_days: u32) -> Result<Option<u32>, UiError
     }
 }
 
-/// The graph's per-day datapoints: one for each of the `days` columns ending at
-/// `today` (oldest first), each the mean of its *trailing* 7-day window of
-/// daily means — the day itself and the six before it, a day weighed several
-/// times counting once through its own mean. A window holding no weigh-in at
-/// all yields `None`, so the column draws no bar. Returns the window's first
-/// (oldest column's) date alongside, for the axis caption.
+/// The graph's per-day columns ending at `today` (oldest first). A day with a
+/// recorded weigh-in becomes a [`Column::Bar`] carrying the mean of its
+/// *trailing* 7-day window of daily means — the day itself and the six before
+/// it, a day weighed several times counting once through its own mean. A day
+/// with no weigh-in becomes a [`Column::Missing`] (drawn as a full-height
+/// marker), and feeds the averages as follows: a gap lying *between* two
+/// recorded days is filled with the linear interpolation of their daily means,
+/// so a skipped day still carries its expected value into the windows after
+/// it; a missing stretch at either end of the data (before the first recorded
+/// day or after the last) has no second neighbour to interpolate against, so
+/// it stays `Missing` and contributes nothing to any average. Returns the
+/// window's first (oldest column's) date alongside, for the axis caption.
 fn daily_trend(
     measurements: &[WeightMeasurement],
     today: NaiveDate,
     days: u32,
-) -> (NaiveDate, Vec<Option<f64>>) {
+) -> (NaiveDate, Vec<Column>) {
     // One mean per day over that day's weigh-ins — the unit the 7-day window
     // averages, so a day weighed several times counts once instead of skewing
     // the trend toward whoever steps on the scale often.
@@ -141,28 +158,59 @@ fn daily_trend(
         slot.1 += 1;
     }
     let first = today
-        .checked_sub_days(Days::new(u64::from(days).saturating_sub(1)))
+        .checked_sub_days(Days::new(u64::from(days - 1)))
         .unwrap();
-    let mut values = Vec::with_capacity(days as usize);
-    for offset in 0..days {
-        let day = first
-            .checked_add_days(Days::new(u64::from(offset)))
-            .unwrap();
+    // The earliest date any column's trailing-7 window reaches back to, six
+    // days before the first column: the trend's values ride on it, so a
+    // weigh-in just outside the chosen span still steers the first columns the
+    // way a moving average should.
+    let window_start = first.checked_sub_days(Days::new(6)).unwrap();
+    // The effective daily-mean series over that whole reach, a missing day as
+    // `None`. It is what the 7-day windows average, with interior gaps filled
+    // below so a skipped day still counts (at its interpolated weight) in the
+    // days after it; a `None` left in place at the run's ends says "no data",
+    // which neither fakes a value nor pulls a window down.
+    let mut effective: Vec<Option<f64>> = Vec::new();
+    for i in 0..=(today - window_start).num_days() {
+        let day = window_start.checked_add_days(Days::new(i as u64)).unwrap();
+        effective.push(daily.get(&day).map(|(sum, n)| sum / f64::from(*n)));
+    }
+    // Interpolate each stretch of missing days lying between two recorded
+    // ones, so those days contribute their expected value to later windows.
+    let mut prev: Option<(usize, f64)> = None;
+    for i in 0..effective.len() {
+        let Some(value) = effective[i] else { continue };
+        if let Some((p, start_value)) = prev
+            && i > p + 1
+        {
+            let span = i - p;
+            for (offset, slot) in effective[p + 1..i].iter_mut().enumerate() {
+                let fraction = (offset + 1) as f64 / span as f64;
+                *slot = Some(start_value + (value - start_value) * fraction);
+            }
+        }
+        prev = Some((i, value));
+    }
+    // One column per span day: a recorded day's bar is its trailing-7 mean of
+    // the effective series; a day nobody stood on is a missing marker.
+    let mut columns = Vec::with_capacity(days as usize);
+    for k in 0..days as usize {
+        let day = first.checked_add_days(Days::new(k as u64)).unwrap();
+        if !daily.contains_key(&day) {
+            columns.push(Column::Missing);
+            continue;
+        }
         let mut sum = 0.0;
         let mut count = 0u32;
-        for back in 0..7 {
-            if let Some((total, n)) = daily.get(&day.checked_sub_days(Days::new(back)).unwrap()) {
-                sum += total / f64::from(*n);
+        for &value in &effective[k..k + 7] {
+            if let Some(value) = value {
+                sum += value;
                 count += 1;
             }
         }
-        values.push(if count > 0 {
-            Some(sum / f64::from(count))
-        } else {
-            None
-        });
+        columns.push(Column::Bar(sum / f64::from(count)));
     }
-    (first, values)
+    (first, columns)
 }
 
 #[cfg(test)]
@@ -184,28 +232,48 @@ mod tests {
         }
     }
 
+    /// The value a bar column carries, panicking if the column is instead the
+    /// missing marker.
+    fn bar_value(column: &Column) -> f64 {
+        match *column {
+            Column::Bar(value) => value,
+            Column::Missing => panic!("expected a bar column, got a missing marker"),
+        }
+    }
+
+    /// Asserts `got` and `want` agree to float tolerance, naming their values.
+    fn expect(got: f64, want: f64) {
+        assert!(
+            (got - want).abs() < 1e-9,
+            "column value {got} != expected {want}"
+        );
+    }
+
     #[test]
-    fn daily_trend_points_average_each_days_trailing_7() {
-        // Weigh-ins on 08, 09, 10 and 12 (11 skipped), a 5-day window ending at
-        // 12: every column's value is the mean of the weigh-ins in its trailing
-        // 7 days, so the earliest column pulls in only its own day.
+    fn daily_trend_interpolates_a_middle_gap_into_the_averages() {
+        // Weigh-ins on 08, 09, 10 and 12 (11 skipped), a 5-day window ending
+        // at 12: day 11 has no weigh-in, so it draws the missing marker, but
+        // its value (interpolated between 10's 86 and 12's 88 -> 87) still
+        // feeds the trailing-7 averages of the days after it.
         let measurements = [
             measurement(date(2026, 1, 8), 84.0),
             measurement(date(2026, 1, 9), 85.0),
             measurement(date(2026, 1, 10), 86.0),
             measurement(date(2026, 1, 12), 88.0),
         ];
-        let (first, values) = daily_trend(&measurements, date(2026, 1, 12), 5);
+        let (first, columns) = daily_trend(&measurements, date(2026, 1, 12), 5);
         assert_eq!(first, date(2026, 1, 8));
-        let expected = [84.0, 84.5, 85.0, 85.0, 85.75];
-        assert_eq!(values.len(), expected.len());
-        for (got, want) in values.iter().zip(expected) {
-            let got = got.expect("every column of this run has data");
-            assert!(
-                (got - want).abs() < 1e-9,
-                "column value {got} != expected {want}"
-            );
-        }
+        assert_eq!(
+            columns
+                .iter()
+                .map(|c| matches!(c, Column::Missing))
+                .collect::<Vec<_>>(),
+            [false, false, false, true, false]
+        );
+        expect(bar_value(&columns[0]), 84.0); // (84) — only its own day
+        expect(bar_value(&columns[1]), 84.5); // (84 + 85) / 2
+        expect(bar_value(&columns[2]), 85.0); // (84 + 85 + 86) / 3
+        expect(bar_value(&columns[4]), 86.0); // (84 + 85 + 86 + 87 + 88) / 5
     }
 
     #[test]
@@ -218,27 +286,78 @@ mod tests {
             measurement(date(2026, 1, 8), 86.0),
             measurement(date(2026, 1, 9), 87.0),
         ];
-        let (_, values) = daily_trend(&measurements, date(2026, 1, 9), 2);
-        let expected = [85.0, 86.0];
-        assert_eq!(values.len(), expected.len());
-        for (got, want) in values.iter().zip(expected) {
-            let got = got.expect("every column of this run has data");
-            assert!(
-                (got - want).abs() < 1e-9,
-                "column value {got} != expected {want}"
-            );
-        }
+        let (_, columns) = daily_trend(&measurements, date(2026, 1, 9), 2);
+        assert_eq!(columns.len(), 2);
+        assert!(
+            columns.iter().all(|c| matches!(c, Column::Bar(_))),
+            "both days were weighed in: no missing markers expected"
+        );
+        expect(bar_value(&columns[0]), 85.0);
+        expect(bar_value(&columns[1]), 86.0); // (85 + 87) / 2
     }
 
     #[test]
-    fn daily_trend_reads_a_window_with_no_data_as_none() {
+    fn daily_trend_reads_a_window_with_no_data_as_all_missing() {
         // Two weigh-ins, both far outside the window under test.
         let measurements = [
             measurement(date(2020, 6, 15), 83.25),
             measurement(date(2026, 1, 1), 82.0),
         ];
-        let (_, values) = daily_trend(&measurements, date(2026, 3, 1), 10);
-        assert!(values.iter().all(Option::is_none));
+        let (_, columns) = daily_trend(&measurements, date(2026, 3, 1), 10);
+        assert!(
+            columns.iter().all(|c| matches!(c, Column::Missing)),
+            "a window with no weigh-ins flags every column as missing"
+        );
+    }
+
+    #[test]
+    fn daily_trend_marks_trailing_gaps_without_interpolating_them() {
+        // Weigh-ins on 01 and 05 of a 7-day window ending at 07: days 02-04
+        // sit between two recorded days and are interpolated into the
+        // averages, but days 06 and 07 (after the last weigh-in) have nothing
+        // after them to interpolate against — they draw the missing marker and
+        // their absence never moves a bar (05's is the mean of exactly its
+        // five recorded window days, 82.0, not of any imputed 06/07 value).
+        let measurements = [
+            measurement(date(2026, 1, 1), 80.0),
+            measurement(date(2026, 1, 5), 84.0),
+        ];
+        let (_, columns) = daily_trend(&measurements, date(2026, 1, 7), 7);
+        assert_eq!(
+            columns
+                .iter()
+                .map(|c| matches!(c, Column::Missing))
+                .collect::<Vec<_>>(),
+            [false, true, true, true, false, true, true]
+        );
+        expect(bar_value(&columns[0]), 80.0); // (80) — only its own day
+        expect(bar_value(&columns[4]), 82.0); // (80 + 81 + 82 + 83 + 84) / 5
+    }
+
+    #[test]
+    fn daily_trend_marks_leading_gaps_without_interpolating_them() {
+        // A 5-day window ending at 06 whose data starts at 03: days 01-02 lie
+        // before the first weigh-in, so they draw the missing marker and never
+        // borrow a value from the data — the first bar is exactly its own day.
+        // Day 05, lying between recorded 04 and 06, is interpolated into 06's
+        // trailing mean even though its own column is flagged missing.
+        let measurements = [
+            measurement(date(2026, 1, 3), 82.0),
+            measurement(date(2026, 1, 4), 85.0),
+            measurement(date(2026, 1, 6), 88.0),
+        ];
+        let (_, columns) = daily_trend(&measurements, date(2026, 1, 6), 5);
+        assert_eq!(
+            columns
+                .iter()
+                .map(|c| matches!(c, Column::Missing))
+                .collect::<Vec<_>>(),
+            [true, false, false, true, false]
+        );
+        expect(bar_value(&columns[1]), 82.0); // day 03 — only its own day
+        expect(bar_value(&columns[2]), 83.5); // day 04 — (82 + 85) / 2
+        // day 06 — (82 + 85 + day 05's interpolated 86.5 + 88) / 4
+        expect(bar_value(&columns[4]), 85.375);
     }
 
     #[test]

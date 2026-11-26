@@ -7,12 +7,14 @@
 //! marker under each of the caption's two labels, and the caption itself —
 //! shared by any screen that wants a trend chart (the weight screen today,
 //! [`super::show_weight_graph`], and macros or exercise trends tomorrow). The
-//! caller supplies only what is its own: the title, one value per column
-//! (`None` = no data, draws no bar), the caption's two end labels, and how a
-//! scale value reads as text. A series wider than the history row is bucketed
-//! into as many even runs as fit, so the plot always renders whole on one row.
+//! caller supplies only what is its own: the title, one [`Column`] per column
+//! (a [`Column::Bar`] scaled into a bar, a [`Column::Missing`] drawn as a
+//! full-height red shade block so a gap in the series stays visible), the
+//! caption's two end labels, and how a scale value reads as text. A series
+//! wider than the history row is bucketed into as many even runs as fit, so
+//! the plot always renders whole on one row.
 
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 /// How tall the plot's bars can grow, in rows.
@@ -22,29 +24,49 @@ const ROWS: usize = 8;
 /// through 8/8 of the row (the last, `█`, is a whole row, one of the `ROWS`).
 const EIGHTH_BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 
+/// One column of the plot: a value to scale into a bar, or a position that
+/// holds no value — drawn as a full-height marker rather than silently left
+/// blank, so a gap in the series stays visible.
+pub(super) enum Column {
+    /// A datapoint: drawn as a bar whose height follows [`eighth_level`].
+    Bar(f64),
+    /// No datapoint: drawn as a full-height red shade-block column (`░`, the
+    /// ASCII-176 light shade), so the gap reads as a block rather than a lit
+    /// character.
+    Missing,
+}
+
 /// The chart's lines: the bold `title`, the `ROWS` plot rows, the
 /// corner-and-axis line (with a `┬` marker under each of the caption's labels)
 /// and the caption — ready for
-/// [`crate::ui::utils::Shell::log_section`]'s framing. Empty when every
-/// position is `None`, so the caller can say so instead of drawing an empty
-/// chart.
+/// [`crate::ui::utils::Shell::log_section`]'s framing. Empty when no position
+/// holds a value, so the caller can say so instead of drawing an empty chart.
 ///
-/// `values` gives one column's value per position, oldest first; a `None`
-/// position has no data and draws no bar. `start_label` and `end_label` are
-/// the caption's left and right labels, placed at the plot's ends under the
-/// axis markers. `y_label` formats a scale bound (the top and bottom rows'
-/// labels), so the caller controls the units and precision. `width` is the
-/// history row's width in columns: a series that would not fit one column per
-/// position is bucketed into even runs that fit, so the plot never wraps.
+/// `columns` gives one column per position, oldest first. A [`Column::Bar`]
+/// draws a bar scaled against the other bars' values; a [`Column::Missing`]
+/// draws a full-height red `░`, so an absent datapoint reads as a solid marker
+/// rather than vanishing. `start_label` and `end_label` are the caption's
+/// left and right labels, placed at the plot's ends under the axis markers.
+/// `y_label` formats a scale bound (the top and bottom rows' labels), so the
+/// caller controls the units and precision. `width` is the history row's width
+/// in columns: a series that would not fit one column per position is bucketed
+/// into even runs that fit (a run holding any value draws a bar of their mean;
+/// a run with none draws the marker), so the plot never wraps.
 pub(super) fn graph_lines(
     title: &str,
-    values: &[Option<f64>],
+    columns: &[Column],
     start_label: &str,
     end_label: &str,
     y_label: impl Fn(f64) -> String,
     width: u16,
 ) -> Vec<Line<'static>> {
-    let plotted: Vec<f64> = values.iter().flatten().copied().collect();
+    let plotted: Vec<f64> = columns
+        .iter()
+        .filter_map(|column| match column {
+            Column::Bar(value) => Some(*value),
+            Column::Missing => None,
+        })
+        .collect();
     if plotted.is_empty() {
         return Vec::new();
     }
@@ -76,26 +98,32 @@ pub(super) fn graph_lines(
 
     // One column per value when the series fits the row; a wider series
     // buckets into as many even runs as fit, so the plot always renders whole.
-    let window = values.len();
+    let window = columns.len();
     let plot_columns = (width as usize)
         .saturating_sub(label_width + 2)
         .max(1)
         .min(window);
     let per_column = window.div_ceil(plot_columns);
-    let columns: Vec<Option<f64>> = (0..plot_columns)
+    let bucketed: Vec<Column> = (0..plot_columns)
         .map(|column| {
             let start = column * per_column;
             let end = (start + per_column).min(window);
             let mut sum = 0.0;
             let mut count = 0u32;
-            for value in values[start..end].iter().flatten() {
-                sum += *value;
+            for value in columns[start..end]
+                .iter()
+                .filter_map(|column| match column {
+                    Column::Bar(value) => Some(*value),
+                    Column::Missing => None,
+                })
+            {
+                sum += value;
                 count += 1;
             }
             if count > 0 {
-                Some(sum / f64::from(count))
+                Column::Bar(sum / f64::from(count))
             } else {
-                None
+                Column::Missing // a run holding no value draws the marker
             }
         })
         .collect();
@@ -108,7 +136,8 @@ pub(super) fn graph_lines(
         // The scale's bounds label the top and bottom rows; the rows between
         // stay blank so the bars are what read. Each column's bar is whole
         // `█` rows from the axis up, its top row cut at the precise eighth the
-        // value reaches; a no-data column draws nothing.
+        // value reaches; a missing column draws its full-height `░` marker in
+        // red on every plot row.
         let label = if row == 0 {
             &hi_label
         } else if row == ROWS - 1 {
@@ -116,24 +145,26 @@ pub(super) fn graph_lines(
         } else {
             ""
         };
-        let mut line = format!("{label:>label_width$} ┤");
+        let mut line = vec![Span::raw(format!("{label:>label_width$} ┤"))];
         let r = ROWS - 1 - row; // how far this row sits above the axis
-        for value in &columns {
-            line.push(match *value {
-                None => ' ',
-                Some(value) => {
+        for column in &bucketed {
+            let span = match *column {
+                Column::Missing => Span::styled("░", Style::new().fg(Color::Red)),
+                Column::Bar(value) => {
                     let level = eighth_level(value, lo, hi);
                     let whole = level / 8; // whole rows of `█`
                     let eighth = level % 8; // 1/8 steps of the row above
-                    if r < whole {
+                    let char = if r < whole {
                         '█'
                     } else if r == whole && eighth > 0 {
                         EIGHTH_BLOCKS[eighth - 1]
                     } else {
                         ' '
-                    }
+                    };
+                    Span::raw(char.to_string())
                 }
-            });
+            };
+            line.push(span);
         }
         lines.push(Line::from(line));
     }
@@ -208,14 +239,14 @@ mod tests {
     fn graph_lines_title_rows_axis_and_caption_render() {
         // A seven-column run that reads like the weight screen's week of daily
         // averages: an eight-row plot between the title and the axis caption.
-        let values: Vec<Option<f64>> = vec![
-            Some(79.0),
-            Some(79.5),
-            Some(80.0),
-            Some(80.5),
-            Some(81.0),
-            Some(81.5),
-            Some(82.0),
+        let values: Vec<Column> = vec![
+            Column::Bar(79.0),
+            Column::Bar(79.5),
+            Column::Bar(80.0),
+            Column::Bar(80.5),
+            Column::Bar(81.0),
+            Column::Bar(81.5),
+            Column::Bar(82.0),
         ];
         let lines = graph_lines(
             "Weight over last 7 days (kg) - 7 day average",
@@ -306,17 +337,42 @@ mod tests {
     }
 
     #[test]
-    fn graph_lines_is_empty_when_no_position_has_data() {
-        let values: Vec<Option<f64>> = vec![None, None, None];
-        assert!(graph_lines("Empty", &values, "a", "b", kg, 200).is_empty());
+    fn graph_lines_draws_a_missing_column_as_a_full_height_red_shade_block() {
+        let columns = [Column::Bar(80.0), Column::Missing, Column::Bar(82.0)];
+        let lines = graph_lines("Missing column", &columns, "a", "b", kg, 200);
+        assert_eq!(lines.len(), 1 + ROWS + 2);
+        // On every one of the `ROWS` plot rows the missing middle column reads
+        // as a red `░` (a full-height, styled marker), while the recorded
+        // columns around it still draw bars.
+        for line in &lines[1..=ROWS] {
+            let marker = &line.spans[2];
+            assert_eq!(marker.content, "░", "row {line:?}");
+            assert_eq!(marker.style.fg, Some(Color::Red));
+        }
+        let rows = rows_text(&lines);
+        assert!(rows[1..=ROWS].iter().any(|row| row.contains('█')));
+        // The missing column holds no value, so it can't stretch the scale:
+        // the top axis label is the 82 kg bar's bound, not a figure inflated
+        // by the empty column.
+        assert!(
+            rows[1].contains("82 ┤"),
+            "the scale spans only the two recorded bars: {:?}",
+            rows[1]
+        );
+    }
+
+    #[test]
+    fn graph_lines_is_empty_when_no_column_has_data() {
+        let columns: Vec<Column> = vec![Column::Missing, Column::Missing, Column::Missing];
+        assert!(graph_lines("Empty", &columns, "a", "b", kg, 200).is_empty());
     }
 
     #[test]
     fn graph_lines_keeps_a_flat_trend_readable() {
         // Every value the same: the scale widens around it (so the top and
         // bottom labels differ) and the bar still visibly rises.
-        let values: Vec<Option<f64>> = vec![Some(82.0), Some(82.0), Some(82.0)];
-        let rows = rows_text(&graph_lines("Flat", &values, "a", "b", kg, 200));
+        let columns: Vec<Column> = vec![Column::Bar(82.0), Column::Bar(82.0), Column::Bar(82.0)];
+        let rows = rows_text(&graph_lines("Flat", &columns, "a", "b", kg, 200));
         // The grid's top label is the scale's high bound, its bottom the low.
         assert_ne!(rows[1], rows[ROWS]);
         assert!(rows[1..=ROWS].iter().any(|row| row.contains('█')));
@@ -326,7 +382,9 @@ mod tests {
     fn graph_lines_buckets_a_series_wider_than_the_row() {
         // A 60-value series on a row too narrow for 60 one-value columns: the
         // plot still renders within the width, each column covering a run.
-        let values: Vec<Option<f64>> = (0..60).map(|i| Some(80.0 + i as f64 * 0.1)).collect();
+        let values: Vec<Column> = (0..60)
+            .map(|i| Column::Bar(80.0 + i as f64 * 0.1))
+            .collect();
         let lines = graph_lines("Wide", &values, "a", "b", kg, 15);
         assert!(!lines.is_empty());
         let rows = rows_text(&lines);
