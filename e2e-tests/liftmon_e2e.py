@@ -1211,7 +1211,7 @@ def macros_path():
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros",
               "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # Macros (index 2, below Sessions, above Muscle groups)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
     app.send("\x1b[B" * 2 + "\r")                # back (index 2) -> main menu
     app.check("back at main after macros", "═[Main menu]", "Macros")
     app.close()
@@ -1228,8 +1228,8 @@ def macros_log_item_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\r")                             # log item (index 0)
     # The on-the-spot log asks no date — the item picker comes straight up.
     app.check("log item goes straight to the item picker", "═[Select item]", "type to filter", " Chicken breast", " Whole milk")
@@ -1272,8 +1272,8 @@ def macros_create_log_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\r")                     # create log (index 2)
     app.check("create-log date field defaults to today", "═[Log date (YYYY/MM/DD)]", today_slashed)
     app.send("\x7f" * 10 + "2026/10/01\r")     # clear the prefilled date (10 chars), then backdate
@@ -1306,7 +1306,7 @@ def macros_create_log_path():
     app = App()
     app.check("main menu (2nd)", "═[Main menu]")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\r")                     # create log (index 2)
     app.send("\x7f" * 10 + "2026/10/01\r")     # clear the prefilled date, then the same backdate
     app.check("existing log is announced", "Opening existing log for 2026/10/01.", "═[Macro log for 2026/10/01]")
@@ -1324,7 +1324,7 @@ def macros_create_log_path():
     app = App()
     app.check("main menu (3rd)", "═[Main menu]")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\r")                     # create log (index 2)
     app.check("create-log date field (3rd)", "═[Log date (YYYY/MM/DD)]", today_slashed)
     app.send("\r")                             # accept the default: today
@@ -1360,7 +1360,7 @@ def macros_create_log_path():
     app = App()
     app.check("main menu (4th)", "═[Main menu]")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\r")                     # create log (index 2)
     app.send("\x7f" * 10 + "2099/12/31\r")     # clear the prefilled date, then a far-future date
     app.check("future date asks before creating", "2099/12/31 is a future date — log anyway?", "Yes", "No")
@@ -1380,7 +1380,7 @@ def macros_create_log_path():
     app = App()
     app.check("main menu (5th)", "═[Main menu]")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\r")                     # create log (index 2)
     app.send("\x7f" * 10 + "2099/12/31\r")     # clear the prefilled date, then a far-future date
     app.check("future date asks (yes path)", "2099/12/31 is a future date — log anyway?", "Yes", "No")
@@ -1401,7 +1401,7 @@ def macros_create_log_path():
     app = App()
     app.check("main menu (6th)", "═[Main menu]")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\r")                     # create log (index 2)
     app.send("\x7f" * 10 + "abc\r")            # clear the prefilled date, then a date that can't parse
     app.check("invalid date refused", "Enter a date as YYYY/MM/DD.", "═[Log date (YYYY/MM/DD)]", "> abc")
@@ -1421,8 +1421,8 @@ def macros_log_new_item_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\r")                     # create log (index 2)
     app.send("\x7f" * 10 + "2026/10/01\r")     # clear the prefilled date, then backdate
     app.check("log options for the backdate", "═[Macro log for 2026/10/01]", "info", "add item", "new item", "delete item", "add note", "show notes", "mark as cheat", "delete log", "back")
@@ -1473,8 +1473,8 @@ def macros_show_logs_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\x1b[B\r")               # history (index 3)
     # Each date row carries its day's resolved calories and protein — bare
     # quantities, calories first — so the totals are legible before opening
@@ -1569,8 +1569,8 @@ def macros_log_alignment_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\x1b[B\r")               # history (index 3)
     # Each row's calories are right-aligned into a field as wide as the
     # longest of them, then a pipe — the "g protein" suffix starts on the
@@ -1605,8 +1605,8 @@ def macros_log_notes_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\x1b[B\r")               # history (index 3)
     app.send("2026/10/02\r")                   # filter to the day, pick it
     app.check("log options with the note actions",
@@ -1701,8 +1701,8 @@ def macros_log_delete_item_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\x1b[B\r")               # history (index 3)
     app.check("date picker with the day's totals", "═[Select date]",
               "2026/10/02 · 540kcal | 93g protein")
@@ -1791,8 +1791,8 @@ def macros_log_cheat_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\r")                       # log cheat (index 1, below log item)
     app.check("cheat description prompt", "═[Describe the cheat]")
     app.send("\r")                             # blank: a cheat needs words
@@ -1820,7 +1820,7 @@ def macros_log_cheat_path():
     app = App()
     app.check("main menu (2nd)", "═[Main menu]")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\x1b[B\r")           # history (index 3)
     app.check("cheat day's row reads CHEAT", "═[Select date]", f"{today_slashed} · CHEAT")
     app.send(f"{today_slashed}\r")             # filter to today, pick it
@@ -1839,7 +1839,7 @@ def macros_log_cheat_path():
     app = App()
     app.check("main menu (3rd)", "═[Main menu]")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\x1b[B\r")           # history (index 3)
     app.send(f"{today_slashed}\r")             # pick today
     app.send("\x1b[B\x1b[B\x1b[B\x1b[B\x1b[B\x1b[B\r")  # mark as clean (index 6)
@@ -1860,7 +1860,7 @@ def macros_log_cheat_path():
     app = App()
     app.check("main menu (4th)", "═[Main menu]")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros
-    app.send("\x1b[B\r")                       # -> Macro logs (index 1)
+    app.send("\r")                             # -> Macro logs (index 0)
     app.send("\x1b[B\x1b[B\x1b[B\r")           # history (index 3)
     app.send(f"{today_slashed}\r")             # pick today
     app.send("\x1b[B\x1b[B\x1b[B\x1b[B\x1b[B\x1b[B\r")  # mark as cheat (index 6)
@@ -1892,8 +1892,8 @@ def macros_add_item_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\r")                             # -> Macro items (index 0)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\x1b[B\r")                       # -> Macro items (index 1)
     app.send("\x1b[B\r")                       # new item (index 1)
     app.check("add item type menu", "═[Create new item]", "plain item", "recipe item")
     app.send("\r")                             # plain item (index 0)
@@ -1919,7 +1919,7 @@ def macros_add_item_path():
     # returns to the main menu, so the launched history holds the add as a
     # normal (non-framed) line.
     app.send("\x1b")
-    app.check("items Esc backs to Macros", "═[Macros]", "items", "logs", "back")
+    app.check("items Esc backs to Macros", "═[Macros]", "logs", "items", "back")
     app.send("\x1b")
     app.check("macros Esc backs to main", "═[Main menu]")
     app.close()
@@ -1941,8 +1941,8 @@ def macros_add_item_path():
     app = App()
     app.check("main menu (2nd)", "═[Main menu]")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros
-    app.check("macros menu (2nd)", "═[Macros]", "items", "logs", "back")
-    app.send("\r")                             # -> Macro items (index 0)
+    app.check("macros menu (2nd)", "═[Macros]", "logs", "items", "back")
+    app.send("\x1b[B\r")                       # -> Macro items (index 1)
     app.send("\x1b[B\r")                       # new item (index 1)
     app.check("add item type menu (2nd)", "═[Create new item]", "plain item", "recipe item")
     app.send("\r")                             # plain item (index 0)
@@ -1969,8 +1969,8 @@ def macros_add_recipe_item_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\r")                             # -> Macro items (index 0)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\x1b[B\r")                       # -> Macro items (index 1)
     app.send("\x1b[B\r")                       # new item (index 1)
     app.check("add item type menu", "═[Create new item]", "plain item", "recipe item")
     app.send("\x1b[B\r")                       # recipe item (index 1)
@@ -2025,8 +2025,8 @@ def macros_add_recipe_item_path():
     app = App()
     app.check("main menu (2nd)", "═[Main menu]")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros
-    app.check("macros menu (2nd)", "═[Macros]", "items", "logs", "back")
-    app.send("\r")                             # -> Macro items (index 0)
+    app.check("macros menu (2nd)", "═[Macros]", "logs", "items", "back")
+    app.send("\x1b[B\r")                       # -> Macro items (index 1)
     app.send("\x1b[B\r")                       # new item (index 1)
     app.check("add item type menu (2nd)", "═[Create new item]", "plain item", "recipe item")
     app.send("\x1b[B\r")                       # recipe item
@@ -2046,8 +2046,8 @@ def macros_edit_item_name_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\r")                             # -> Macro items (index 0)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\x1b[B\r")                       # -> Macro items (index 1)
     app.send("\r")                             # show items (index 0)
     app.check("item picker", "Select item", "type to filter", " Egg", " Milk")
     app.send("\x1b[B\r")                       # pick Milk (index 1)
@@ -2093,8 +2093,8 @@ def macros_edit_ingredients_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\r")                             # -> Macro items (index 0)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\x1b[B\r")                       # -> Macro items (index 1)
     app.send("\r")                             # show items (index 0)
     app.check("item picker", "Select item", "type to filter",
               " Chicken breast", " Chicken sandwich", " Whole milk")
@@ -2168,7 +2168,7 @@ def macros_edit_ingredients_path():
     app = App()
     app.check("main menu (2nd)", "═[Main menu]")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros
-    app.send("\r")                             # -> Macro items (index 0)
+    app.send("\x1b[B\r")                       # -> Macro items (index 1)
     app.send("\r")                             # show items (index 0)
     app.check("item picker (2nd)", "Select item", "type to filter", " Chicken sandwich")
     app.send("\x1b[B\r")                       # pick Chicken sandwich (index 1)
@@ -2223,8 +2223,8 @@ def macros_add_ingredient_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\r")                             # -> Macro items (index 0)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\x1b[B\r")                       # -> Macro items (index 1)
     app.send("\r")                             # show items (index 0)
     app.check("item picker", "Select item", "type to filter",
               " Chicken breast", " Egg", " Sandwich", " Whole milk")
@@ -2305,8 +2305,8 @@ def macros_edit_macros_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\r")                             # -> Macro items (index 0)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\x1b[B\r")                       # -> Macro items (index 1)
     app.send("\r")                             # show items (index 0)
     app.check("item picker", "Select item", "type to filter", " Chicken breast", " Milk")
     app.send("\x1b[B\r")                       # pick Milk (index 1)
@@ -2414,8 +2414,8 @@ def macros_show_items_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\r")                             # -> Macro items (index 0)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\x1b[B\r")                       # -> Macro items (index 1)
     app.send("\r")                             # show items (index 0)
     app.check("item picker", "Select item", "type to filter", " Chicken breast", " Whole milk")
     # Typing filters the list down like the exercise picker.
@@ -2439,7 +2439,7 @@ def macros_show_items_path():
     app = App()
     app.check("main menu (2nd)", "═[Main menu]")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros
-    app.send("\r")                             # -> Macro items (index 0)
+    app.send("\x1b[B\r")                       # -> Macro items (index 1)
     app.send("\r")                             # show items (index 0)
     app.check("no items yet", "No items yet — add one first", "═[Macro items]")
     app.close()
@@ -2474,8 +2474,8 @@ def macros_delete_item_path():
     app = App()
     app.check("main menu", "═[Main menu]", "Exercises", "Sessions", "Macros", "Muscle groups", "Weight", "Exit")
     app.send("\x1b[B\x1b[B\r")                 # -> Macros (index 2)
-    app.check("macros menu", "═[Macros]", "items", "logs", "back")
-    app.send("\r")                             # -> Macro items (index 0)
+    app.check("macros menu", "═[Macros]", "logs", "items", "back")
+    app.send("\x1b[B\r")                       # -> Macro items (index 1)
     app.send("\r")                             # show items (index 0)
 
     # 1. Delete the lone leaf "Alone": confirmed, gone, back on the macros menu.
